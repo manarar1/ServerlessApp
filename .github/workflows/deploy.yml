@@ -103,7 +103,7 @@ jobs:
             console.log("OIDC subject:", payload.sub);
             console.log("Repository:", payload.repository);
             console.log("Ref:", payload.ref);
-            
+
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v6
         with:
