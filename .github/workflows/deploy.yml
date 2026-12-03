@@ -81,6 +81,14 @@ jobs:
           echo "Event: $GITHUB_EVENT_NAME"
           echo "Environment: development"
 
+      - name: Verify deployment identity
+        run: |
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF"
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "Expected environment: development"
+          echo "AWS Role: arn:aws:iam::559050210902:role/GitHubActions-SAM-Deploy-Role"
+      
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v6
         with:
