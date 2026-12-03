@@ -2,7 +2,7 @@ version = 0.1
 
 [default.deploy.parameters]
 stack_name = "employee-management-app"
-resolve_s3 = true
+resolve_s3 = false
 s3_prefix = "employee-management-app"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
