@@ -1,0 +1,101 @@
+
+name: Deploy Employee Management API
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-2
+  STACK_NAME: employee-management-app
+  ARTIFACT_BUCKET: aws-sam-cli-managed-default-samclisourcebucket-kccbl6jvulrj
+
+jobs:
+
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: |
+          PYTHONPATH=src pytest -v
+
+      - name: Setup AWS SAM
+        uses: aws-actions/setup-sam@v2
+
+      - name: Validate SAM template
+        run: |
+          sam validate --lint
+
+      - name: Build SAM application
+        run: |
+          sam build
+
+  deploy:
+    name: Deploy to AWS
+    needs: build-and-test
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+    environment: development
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup AWS SAM
+        uses: aws-actions/setup-sam@v2
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::559050210902:role/GitHubActions-SAM-Deploy-Role
+          aws-region: us-east-2
+
+      - name: Verify AWS identity
+        run: |
+          aws sts get-caller-identity
+
+      - name: Build SAM application
+        run: |
+          sam build
+
+      - name: Deploy SAM application
+        run: |
+          sam deploy \
+            --stack-name employee-management-app \
+            --region us-east-2 \
+            --s3-bucket aws-sam-cli-managed-default-samclisourcebucket-kccbl6jvulrj \
+            --role-arn arn:aws:iam::559050210902:role/SAM-CloudFormation-Execution-Role \
+            --capabilities CAPABILITY_IAM \
+            --parameter-overrides Environment=dev \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset

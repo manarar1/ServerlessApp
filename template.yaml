@@ -1,0 +1,170 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Description: Employee Management Serverless Application
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - test
+      - prod
+
+Resources:
+
+  # 1. DynamoDB Table
+  EmployeesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${AWS::StackName}-employees'
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: employeeId
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: employeeId
+          KeyType: HASH
+
+      SSESpecification:
+        SSEEnabled: true
+
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  # 2. Cognito User Pool
+  EmployeesUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-users'
+      AutoVerifiedAttributes:
+        - email
+      UsernameAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+
+  # 3. Cognito App Client
+  EmployeesUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: employee-api-client
+      UserPoolId: !Ref EmployeesUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  # 4. API Gateway HTTP API
+  EmployeesApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Environment
+
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Sub
+                - 'https://cognito-idp.${AWS::Region}.amazonaws.com/${PoolId}'
+                - PoolId: !Ref EmployeesUserPool
+              audience:
+                - !Ref EmployeesUserPoolClient
+
+  # 5. Lambda Function
+  EmployeesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-employees'
+      Runtime: python3.12
+      Handler: app.lambda_handler
+      CodeUri: src/
+
+      MemorySize: 256
+      Timeout: 15
+      Tracing: Active
+
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref EmployeesTable
+          ENVIRONMENT: !Ref Environment
+
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EmployeesTable
+
+      Events:
+
+        CreateEmployee:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref EmployeesApi
+            Path: /employees
+            Method: POST
+
+        ListEmployees:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref EmployeesApi
+            Path: /employees
+            Method: GET
+
+        GetEmployee:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref EmployeesApi
+            Path: /employees/{employeeId}
+            Method: GET
+
+        UpdateEmployee:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref EmployeesApi
+            Path: /employees/{employeeId}
+            Method: PUT
+
+        DeleteEmployee:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref EmployeesApi
+            Path: /employees/{employeeId}
+            Method: DELETE
+
+Outputs:
+
+  ApiEndpoint:
+    Description: Employee API endpoint
+    Value: !Sub 'https://${EmployeesApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${Environment}'
+
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref EmployeesUserPool
+
+  UserPoolClientId:
+    Description: Cognito App Client ID
+    Value: !Ref EmployeesUserPoolClient
+
+  EmployeesTableName:
+    Description: DynamoDB Table
+    Value: !Ref EmployeesTable
+
+  LambdaFunctionName:
+    Description: Lambda Function
+    Value: !Ref EmployeesFunction
