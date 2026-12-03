@@ -73,6 +73,13 @@ jobs:
 
       - name: Setup AWS SAM
         uses: aws-actions/setup-sam@v2
+      
+      - name: Debug GitHub deployment context
+        run: |
+          echo "Repository: $GITHUB_REPOSITORY"
+          echo "Branch: $GITHUB_REF"
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "Environment: development"
 
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v6
