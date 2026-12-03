@@ -2,14 +2,18 @@
 import json
 import pytest
 import boto3
-
 from moto import mock_aws
-import app
+
 
 @pytest.fixture
 def employee_table(monkeypatch):
 
     monkeypatch.setenv("TABLE_NAME", "Employees")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-2")
+    monkeypatch.setenv("AWS_REGION", "us-east-2")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
 
     with mock_aws():
 
@@ -20,26 +24,22 @@ def employee_table(monkeypatch):
 
         table = dynamodb.create_table(
             TableName="Employees",
-
             KeySchema=[
                 {
                     "AttributeName": "employeeId",
                     "KeyType": "HASH"
                 }
             ],
-
             AttributeDefinitions=[
                 {
                     "AttributeName": "employeeId",
                     "AttributeType": "S"
                 }
             ],
-
             BillingMode="PAY_PER_REQUEST"
         )
 
         import app
-
         monkeypatch.setattr(app, "table", table)
 
         yield app
@@ -53,18 +53,18 @@ def test_create_employee(employee_table):
             "firstName": "John",
             "lastName": "Smith",
             "email": "john@example.com",
-            "department": "Technology"
+            "department": "IT"
         })
     }
 
-    result = employee_table.lambda_handler(event, None)
+    response = employee_table.lambda_handler(event, None)
 
-    assert result["statusCode"] == 201
+    assert response["statusCode"] == 201
 
-    employee = json.loads(result["body"])
+    body = json.loads(response["body"])
 
-    assert employee["firstName"] == "John"
-    assert employee["employeeId"]
+    assert body["firstName"] == "John"
+    assert "employeeId" in body
 
 
 def test_missing_required_fields(employee_table):
@@ -76,6 +76,6 @@ def test_missing_required_fields(employee_table):
         })
     }
 
-    result = employee_table.lambda_handler(event, None)
+    response = employee_table.lambda_handler(event, None)
 
-    assert result["statusCode"] == 400
+    assert response["statusCode"] == 400
